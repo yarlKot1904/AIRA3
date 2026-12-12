@@ -1,9 +1,11 @@
+#include <array>
 #include <chrono>
 #include <cstddef>
 #include <iostream>
 #include <random>
 #include <ratio>
 #include <string_view>
+#include <utility>
 
 #include "Array.hpp"
 #include "QuickSort.hpp"
@@ -45,69 +47,100 @@ bool CheckResults(const Array<int>& quick,
     return true;
 }
 
+struct SortCase {
+    std::string_view name;
+    std::ptrdiff_t threshold;
+};
+
 int main(int argc, char* argv[]) {
-    const bool reverse_input =
-        argc == 2 && std::string_view(argv[1]) == "--reverse";
-    if (argc != 1 && !reverse_input) {
-        std::cerr << "Usage: ThresholdBenchmark [--reverse]\n";
+    const std::string_view input = argc == 2 ? argv[1] : "--random";
+    if (argc > 2 || (input != "--random" && input != "--sorted" &&
+        input != "--reverse" && input != "--duplicates")) {
+        std::cerr << "Usage: ThresholdBenchmark [--random|--sorted|--reverse|--duplicates]\n";
         return 2;
     }
 
-    constexpr std::size_t kArraysPerRound = 1000;
-    constexpr std::size_t kRounds = 5;
+    constexpr std::array kSortCases{
+        SortCase{"quicksort_ns", 0},
+        SortCase{"insertion_ns", -1},
+        SortCase{"quick_sort_8", 8},
+        SortCase{"quick_sort_16", 16},
+        SortCase{"quick_sort_32", 32},
+        SortCase{"quick_sort_64", 64},
+        SortCase{"quick_sort_128", 128},
+    };
+    constexpr std::size_t kArraysPerRound = 512;
+    constexpr std::size_t kRounds = kSortCases.size();
 
     std::mt19937 generator(42);
-    std::uniform_int_distribution<int> distribution(0, 1000000);
+    std::uniform_int_distribution<int> random_value(0, 1000000);
+    std::uniform_int_distribution<int> repeated_value(0, 7);
 
     auto comp = [](int a, int b) {
         return a < b;
     };
-
-    auto quick_sort = [&](int* first, int* last) {
-        QuickSortImpl(first, last, comp, 0);
-    };
-
     auto insertion_sort = [&](int* first, int* last) {
         InsertSort(first, last, comp);
     };
 
-    std::cout << "size,quicksort_ns,insertion_ns\n";
+    std::cout << "size";
+    for (const SortCase& sort_case : kSortCases) {
+        std::cout << ',' << sort_case.name;
+    }
+    std::cout << '\n';
 
-    for (std::size_t size = 8; size <= 512; size += 8) {
-        double quick_time = 0;
-        double insertion_time = 0;
+    for (std::size_t size = 7; size <= 512; ++size) {
+        // Keep individual sizes around the cutoffs, then sample larger sizes.
+        if (size > 72 && size % 8 != 0 && size != 127 && size != 129) {
+            continue;
+        }
 
+        std::array<double, kSortCases.size()> times{};
         for (std::size_t round = 0; round < kRounds; ++round) {
             Array<int> source(size * kArraysPerRound);
-
             for (std::size_t i = 0; i < size * kArraysPerRound; ++i) {
-                const int value = reverse_input
-                    ? static_cast<int>(size - i % size)
-                    : distribution(generator);
-                source.insert(value);
+                if (input == "--sorted") {
+                    source.insert(static_cast<int>(i % size + 1));
+                } else if (input == "--reverse") {
+                    source.insert(static_cast<int>(size - i % size));
+                } else if (input == "--duplicates") {
+                    source.insert(repeated_value(generator));
+                } else {
+                    source.insert(random_value(generator));
+                }
             }
 
-            Array<int> quick(source);
-            Array<int> insertion(source);
+            Array<int> reference;
+            for (std::size_t offset = 0; offset < kSortCases.size(); ++offset) {
+                // Every algorithm has each position once per size.
+                const std::size_t index = (round + offset) % kSortCases.size();
+                const std::ptrdiff_t threshold = kSortCases[index].threshold;
+                Array<int> data(source);
+                if (threshold < 0) {
+                    times[index] += Measure(data, size, insertion_sort);
+                } else {
+                    times[index] += Measure(data, size, [&](int* first, int* last) {
+                        QuickSortImpl(first, last, comp, threshold);
+                    });
+                }
 
-            if (round % 2 == 0) {
-                quick_time += Measure(quick, size, quick_sort);
-                insertion_time += Measure(insertion, size, insertion_sort);
-            }
-            else {
-                insertion_time += Measure(insertion, size, insertion_sort);
-                quick_time += Measure(quick, size, quick_sort);
-            }
-
-            if (!CheckResults(quick, insertion, size)) {
-                std::cerr << "Sorting error\n";
-                return 1;
+                const Array<int>& expected = offset == 0 ? data : reference;
+                if (!CheckResults(data, expected, size)) {
+                    std::cerr << "Sorting error for " << kSortCases[index].name
+                        << " at size " << size << '\n';
+                    return 1;
+                }
+                if (offset == 0) {
+                    reference = std::move(data);
+                }
             }
         }
 
-        std::cout << size << ','
-            << quick_time / kRounds << ','
-            << insertion_time / kRounds << '\n';
+        std::cout << size;
+        for (const double time : times) {
+            std::cout << ',' << time / kRounds;
+        }
+        std::cout << '\n';
     }
 
     return 0;

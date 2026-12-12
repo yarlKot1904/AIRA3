@@ -5,7 +5,7 @@
 #include <cstddef>
 
 
-inline constexpr std::ptrdiff_t kInsertionThreshold = 208;
+inline constexpr std::ptrdiff_t kInsertionThreshold = 232;
 
 template <typename T, typename Compare>
 void InsertSort(T* first, T* last, Compare& comp) {

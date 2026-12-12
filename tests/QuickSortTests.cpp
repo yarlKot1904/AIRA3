@@ -84,7 +84,8 @@ TEST(SortTest, EmptyAndSingle) {
     EXPECT_EQ(value, 42);
 }
 TEST(SortTest, ThresholdBoundary) {
-    for (int count = 207; count <= 209; ++count) {
+    const int threshold = static_cast<int>(kInsertionThreshold);
+    for (int count = threshold - 1; count <= threshold + 1; ++count) {
         Array<int> array(count);
 
         for (int i = count; i > 0; --i) {
@@ -93,12 +94,11 @@ TEST(SortTest, ThresholdBoundary) {
 
         auto comp = [](int a, int b) { return a < b; };
 
-        ::sort(array.begin(), array.end(), comp);
-
-        ::sort(array.begin(), array.end(), comp);
-
-        for (int i = 0; i < count; ++i) {
-            EXPECT_EQ(array[i], i + 1);
+        for (int pass = 0; pass < 2; ++pass) {
+            ::sort(array.begin(), array.end(), comp);
+            for (int i = 0; i < count; ++i) {
+                EXPECT_EQ(array[i], i + 1);
+            }
         }
     }
 }

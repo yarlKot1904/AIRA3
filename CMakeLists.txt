@@ -30,14 +30,14 @@ target_link_libraries(QuickSortExample PRIVATE
     DynamicArrayHeaders
 )
 
-#add_executable(ThresholdBenchmark
-#    benchmarks/ThresholdBenchmark.cpp
-#)
-#
-#target_link_libraries(ThresholdBenchmark PRIVATE
-#    QuickSort
-#    DynamicArrayHeaders
-#)
+add_executable(ThresholdBenchmark
+    benchmarks/ThresholdBenchmark.cpp
+)
+
+target_link_libraries(ThresholdBenchmark PRIVATE
+    QuickSort
+    DynamicArrayHeaders
+)
 
 if(MSVC)
     target_compile_options(QuickSortExample PRIVATE
